@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+.env
+*.log
+.pytest_cache/
+.coverage
+*.parquet
+/data/
+/checkpoints/
+.idea/
+.vscode/

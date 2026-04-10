@@ -1,0 +1,12 @@
+kafka:
+  bootstrap_servers: localhost:9092
+  input_topics: [events, sensors]
+  consumer_group: analytics-engine
+  output_topic: processed-events
+processing:
+  windows: [1m, 5m, 15m]
+  watermark: "10 seconds"
+  checkpoint_path: /tmp/checkpoints/
+anomaly:
+  method: zscore
+  threshold: 3.0
