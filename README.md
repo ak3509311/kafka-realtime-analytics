@@ -11,12 +11,12 @@ A real-time stream processing application using **Apache Kafka** and **PySpark S
 
 - **Real-time ingestion** from Kafka topics via Structured Streaming
 - **Sliding window aggregations** (1min, 5min, 15min windows)
-- **Anomaly detection** using statistical thresholds (Z-score based)
-- **Multi-topic support** with configurable consumers
-- **JSON schema validation** on incoming events
-- **Output sinks**: Kafka, Console, Parquet, JDBC
+- **Anomaly detection** with a Z-score per event type, against a rolling 1 hour baseline kept in Spark state
+- **Multi-topic support**
+- **Required-field checks** on incoming JSON events, with invalid events sent to a dead letter stream
+- **Output sinks**: Kafka, Console or Parquet, set per stream
 - **Dockerized** Kafka + Zookeeper for local development
-- **Checkpointing** for fault-tolerant exactly-once processing
+- **Checkpointing** so streams resume after a restart
 
 ## Architecture
 
@@ -41,11 +41,13 @@ pip install -r requirements.txt
 # Produce sample events
 python src/producer.py --topic events --rate 100
 
-# Run the stream processor
-python src/stream_processor.py --config config/streaming_config.yaml
+# In a second terminal, run the stream processor (includes anomaly detection).
+# Match the package version to your PySpark version.
+spark-submit --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3 \
+    src/stream_processor.py --config config/streaming_config.yaml
 
-# Run anomaly detector
-python src/anomaly_detector.py --config config/streaming_config.yaml
+# Run the tests (no Kafka needed)
+pytest tests/ -v
 ```
 
 ## Project Structure
@@ -62,6 +64,9 @@ python src/anomaly_detector.py --config config/streaming_config.yaml
 │   └── streaming_config.yaml
 ├── docker/
 │   └── docker-compose.yml
+├── tests/
+│   ├── conftest.py
+│   └── test_anomaly_detector.py
 ├── requirements.txt
 └── README.md
 ```
@@ -82,9 +87,24 @@ processing:
 
 anomaly:
   method: zscore
-  threshold: 3.0
+  threshold: 3.0          # flag values 3 standard deviations from the mean
   lookback_window: "1 hour"
+  min_events: 30          # events needed before anything is flagged
+
+sinks:                    # console, kafka or parquet
+  aggregated: console
+  anomalies: console
+  valid_events: console
+  dead_letter: console
 ```
+
+## How anomaly detection works
+
+1. Each event value is compared with the mean and standard deviation of earlier values of the same event type in the last hour.
+2. If it is 3 or more standard deviations away, it goes to the `anomalies` stream with its Z-score.
+3. Flagged values are left out of the baseline, so one spike does not hide the next.
+
+With a threshold of 3, about 0.3% of normal values are flagged too. Raise it for fewer false alerts.
 
 ## Tech Stack
 
@@ -92,6 +112,7 @@ anomaly:
 - **PySpark Structured Streaming** — stream processing
 - **Docker Compose** — local Kafka cluster
 - **Python 3.9+** — application logic
+- **Java 17** — needed by Spark 3.5
 
 ## License
 
