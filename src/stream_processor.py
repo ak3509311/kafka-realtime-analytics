@@ -8,6 +8,7 @@ from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import StructType, StructField, StringType, DoubleType, TimestampType
 
+from anomaly_detector import AnomalyDetector
 from schema_validator import SchemaValidator
 from window_aggregator import WindowAggregator
 from sink_writer import SinkWriter
@@ -30,6 +31,7 @@ class StreamProcessor:
         self.spark = self._create_spark_session()
         self.validator = SchemaValidator(self.EVENT_SCHEMA)
         self.aggregator = WindowAggregator(config.get("processing", {}))
+        self.detector = AnomalyDetector(config)
         self.sink = SinkWriter(config)
 
     def _create_spark_session(self) -> SparkSession:
@@ -63,7 +65,10 @@ class StreamProcessor:
 
         aggregated = self.aggregator.compute(watermarked)
 
+        anomalies = self.detector.detect(valid_events)
+
         self.sink.write_stream(aggregated, "aggregated")
+        self.sink.write_stream(anomalies, "anomalies", output_mode="append")
         self.sink.write_stream(valid_events, "valid_events")
         self.sink.write_stream(invalid_events, "dead_letter")
 
