@@ -10,3 +10,11 @@ processing:
 anomaly:
   method: zscore
   threshold: 3.0
+  lookback_window: "1 hour"
+  min_events: 30
+# Each stream can go to console, kafka or parquet
+sinks:
+  aggregated: console
+  anomalies: console
+  valid_events: console
+  dead_letter: console
